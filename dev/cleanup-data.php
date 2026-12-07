@@ -15,6 +15,7 @@ $tables = array(
 	$wpdb->prefix . 'epictr_event_log',
 	$wpdb->prefix . 'epictr_events',
 	$wpdb->prefix . 'epictr_visits',
+	$wpdb->prefix . 'epictr_sessions',
 );
 
 foreach ( $tables as $table ) {

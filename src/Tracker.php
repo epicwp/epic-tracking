@@ -78,7 +78,24 @@ class Tracker
         $parsed = UserAgentParser::parse($userAgent);
         $ip  = sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? ''));
         $geo = GeoIP::lookup($ip);
-        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code']);
+        $sessionId = Session::sanitizeId(self::scalarPost('session_id'));
+        $utm = [];
+        foreach (Session::UTM_KEYS as $key) {
+            $utm[$key] = Session::sanitizeUtm(self::scalarPost($key));
+        }
+        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code'], $sessionId);
+        Database::upsertSession(
+            $sessionId,
+            $visitorId,
+            mb_substr($pageUrl, 0, 500),
+            mb_substr($referrer, 0, 500),
+            $utm,
+            $parsed['device_type'],
+            $parsed['browser'],
+            $parsed['os'],
+            $geo['country'],
+            $geo['country_code']
+        );
         wp_send_json_success();
     }
 
@@ -100,8 +117,20 @@ class Tracker
             return;
         }
 
-        Database::logEvent($eventId, $visitorId, $pageUrl);
+        $sessionId = Session::sanitizeId(self::scalarPost('session_id'));
+        Database::logEvent($eventId, $visitorId, $pageUrl, $sessionId);
+        Database::touchSession($sessionId);
         wp_send_json_success();
+    }
+
+    /**
+     * Read a POST value as a string; arrays/objects (e.g. key[]=x) become ''.
+     */
+    private static function scalarPost(string $key): string
+    {
+        // phpcs:ignore WordPress.Security.NonceVerification.Missing -- public tracking endpoint, nonce breaks with page caching
+        $value = isset($_POST[$key]) ? wp_unslash($_POST[$key]) : '';
+        return is_scalar($value) ? (string) $value : '';
     }
 
     private static function isExcludedUser(): bool

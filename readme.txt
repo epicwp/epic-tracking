@@ -35,7 +35,7 @@ The plugin includes a full analytics dashboard in your WordPress admin:
 
 = Self-Hosted & Privacy-Friendly =
 
-All tracking data stays in your WordPress database. No data is sent to third-party analytics services. Visitors are identified using a single first-party cookie — no personal data is stored or shared.
+All tracking data stays in your WordPress database. No data is sent to third-party analytics services. Visitors are identified using two first-party cookies: `epictr_visitor_id`, a random anonymous ID that lasts 365 days, and `epictr_session`, which expires when the browser closes and holds a random session ID, the last-activity time and any campaign (UTM) tags of the visit. No personal data is stored in either cookie or shared.
 
 = Features =
 
@@ -43,6 +43,7 @@ All tracking data stays in your WordPress database. No data is sent to third-par
 * **Custom event tags** — Organize events with tags for easy filtering and reporting
 * **Event analytics** — See which events fire most, with trigger counts and unique visitors
 * **Page view tracking** — Automatic visit logging with full referrer and device data
+* **Campaign tracking (UTM parameters) and sessions** — Records UTM campaign tags and groups visits into sessions
 * **Country geolocation** — Automatic IP-based country detection for visitor locations
 * **Bot filtering** — Known bots and crawlers are automatically excluded
 * **Role exclusion** — Exclude administrators or any user role from being tracked
@@ -74,7 +75,7 @@ Most WordPress event tracking requires Google Tag Manager, custom JavaScript, or
 
 = Does this plugin use cookies? =
 
-Epic Tracking sets a single first-party cookie (`epictr_visitor_id`) to identify returning visitors across page views. No personal data is stored in this cookie — it contains only a randomly generated anonymous identifier.
+Epic Tracking sets two first-party cookies. `epictr_visitor_id` identifies returning visitors across page views and contains only a randomly generated anonymous identifier; it lasts 365 days. `epictr_session` expires when the browser closes and contains a random session ID, the last-activity time and any campaign (UTM) tags of the visit. No personal data is stored in either cookie.
 
 = Does this plugin send data to external services? =
 
@@ -82,7 +83,7 @@ All tracking data is stored in your WordPress database. The only external reques
 
 = Is this plugin GDPR compliant? =
 
-Epic Tracking is designed with privacy in mind. It stores no personal data and keeps all data on your own server. The only cookie used contains a random anonymous identifier — no personal information. No data is shared with third parties.
+Epic Tracking stores no personal data and keeps all tracking data on your own server. The two cookies it uses (`epictr_visitor_id` and `epictr_session`) contain random identifiers, timing and campaign tags, but no personal information. Data is not shared with third parties, except the optional IP geolocation lookup described above. This plugin does not make legal compliance claims for your site; check your own obligations with your legal advisor.
 
 = Will this slow down my site? =
 
@@ -98,7 +99,7 @@ Yes. The dashboard shows a sortable table of all pages with total visits and uni
 
 = How are visitors identified? =
 
-Visitors are assigned a randomly generated anonymous identifier stored in a first-party cookie. No personal data is stored.
+Visitors are assigned a randomly generated anonymous identifier stored in the first-party cookie `epictr_visitor_id` (365 days). A second cookie, `epictr_session`, expires when the browser closes and holds a random session ID and campaign (UTM) tags. No personal data is stored in either cookie.
 
 = What happens when I uninstall the plugin? =
 

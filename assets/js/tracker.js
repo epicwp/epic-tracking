@@ -15,9 +15,14 @@
 
     function parseUtm(search) {
         var utm = {};
-        var params = new URLSearchParams(search || '');
+        var params = null;
+        try {
+            params = new URLSearchParams(search || '');
+        } catch (e) {
+            params = null;
+        }
         UTM_KEYS.forEach(function (key) {
-            utm[key] = (params.get(key) || '').trim();
+            utm[key] = params ? (params.get(key) || '').trim() : '';
         });
         return utm;
     }
@@ -106,21 +111,31 @@
         document.cookie = SESSION_COOKIE + '=' + serializeState(state) + '; path=/; SameSite=Lax';
     }
 
+    // Read -> decide -> write. Returns the session, or null when the cookie
+    // did not persist (cookies blocked), so hits are stored without a session.
+    function touchSession(utm) {
+        var session = decideSession(readSession(), utm, Date.now(), generateUUID);
+        writeSession(session);
+        var stored = readSession();
+        return stored && stored.id === session.id ? session : null;
+    }
+
     // --- Init ---
     var visitorId = getVisitorId();
-    var session = decideSession(readSession(), parseUtm(window.location.search), Date.now(), generateUUID);
-    writeSession(session);
+    var session = touchSession(parseUtm(window.location.search));
 
     // Track page visit
     var visitData = {
         visitor_id: visitorId,
-        session_id: session.id,
         page_url: epictrConfig.pageUrl,
         referrer: document.referrer || '',
     };
-    UTM_KEYS.forEach(function (key) {
-        visitData[key] = session.u[key] || '';
-    });
+    if (session) {
+        visitData.session_id = session.id;
+        UTM_KEYS.forEach(function (key) {
+            visitData[key] = session.u[key] || '';
+        });
+    }
     sendBeacon('epictr_track_visit', visitData);
 
     // Bind configured events
@@ -138,15 +153,15 @@
             var target = e.target.closest('[data-epictr-id]');
             if (!target) return;
 
-            session.t = Date.now();
-            writeSession(session);
-
-            sendBeacon('epictr_track_event', {
+            var current = touchSession(parseUtm(''));
+            var eventData = {
                 event_id: target.getAttribute('data-epictr-id'),
                 visitor_id: visitorId,
-                session_id: session.id,
                 page_url: epictrConfig.pageUrl,
-            });
+            };
+            if (current) eventData.session_id = current.id;
+
+            sendBeacon('epictr_track_event', eventData);
         });
     }
 })();

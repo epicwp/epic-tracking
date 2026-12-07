@@ -20,3 +20,18 @@ test('UTM arriving on non-UTM session -> new session', () => { assert.equal(deci
 test('parseUtm decodes and trims', () => { assert.equal(parseUtm('?utm_source=youtube&utm_content=Video%20X+').utm_content, 'Video X'); assert.equal(parseUtm('?foo=1').utm_source, ''); });
 test('state round-trips', () => { const st = {id:'a', t: now, u: YT_X}; assert.deepEqual(parseState(serializeState(st)), st); });
 test('corrupt cookie -> null', () => { assert.equal(parseState('%7Bnot-json'), null); assert.equal(parseState(encodeURIComponent('{"t":1}')), null); });
+
+test('parseUtm returns empty UTMs when URLSearchParams throws/missing', () => {
+    const orig = global.URLSearchParams;
+    global.URLSearchParams = undefined;
+    try {
+        assert.deepEqual(parseUtm('?utm_source=x'), EMPTY);
+    } finally {
+        global.URLSearchParams = orig;
+    }
+});
+
+test('click with empty UTM never splits and respects expiry', () => {
+    assert.equal(decideSession({id:'a', t: now - 60e3, u: YT_X}, parseUtm(''), now, newId).isNew, false);
+    assert.equal(decideSession({id:'a', t: now - 31*60e3, u: YT_X}, parseUtm(''), now, newId).isNew, true);
+});

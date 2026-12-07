@@ -188,6 +188,7 @@ class Admin
         $summary    = Database::getPageVisitSummary($pageUrl, $sqlFrom, $sqlTo);
         $dailyVisits = Database::getPageDailyVisits($pageUrl, $sqlFrom, $sqlTo);
         $referrers  = Database::getPageReferrers($pageUrl, $sqlFrom, $sqlTo);
+        $campaigns  = Database::getPageCampaigns($pageUrl, $sqlFrom, $sqlTo);
         $devices    = Database::getPageDeviceBreakdown($pageUrl, $sqlFrom, $sqlTo);
         $browsers   = Database::getPageBrowserBreakdown($pageUrl, $sqlFrom, $sqlTo);
         $osList     = Database::getPageOsBreakdown($pageUrl, $sqlFrom, $sqlTo);

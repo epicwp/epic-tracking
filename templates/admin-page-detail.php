@@ -144,6 +144,52 @@ if ( ! defined( 'ABSPATH' ) ) {
         <?php endif; ?>
     </div>
 
+    <div class="epictr-section">
+        <h2 class="epictr-section-title"><span class="dashicons dashicons-megaphone"></span> <?php echo esc_html__('Campaigns', 'epic-tracking'); ?></h2>
+        <?php if (empty($campaigns)) : ?>
+            <div class="epictr-empty-state">
+                <span class="dashicons dashicons-megaphone"></span>
+                <p><?php echo esc_html__('No campaign traffic for this period.', 'epic-tracking'); ?></p>
+            </div>
+        <?php else : ?>
+            <table class="epictr-table">
+                <thead>
+                    <tr>
+                        <th><?php echo esc_html__('Source', 'epic-tracking'); ?></th>
+                        <th><?php echo esc_html__('Medium', 'epic-tracking'); ?></th>
+                        <th><?php echo esc_html__('Campaign', 'epic-tracking'); ?></th>
+                        <th><?php echo esc_html__('Content', 'epic-tracking'); ?></th>
+                        <th class="epictr-col-num"><?php echo esc_html__('Landed here', 'epic-tracking'); ?></th>
+                        <th class="epictr-col-num"><?php echo esc_html__('Reached later', 'epic-tracking'); ?></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <?php foreach ($campaigns as $camp) :
+                        $campDrillUrl = admin_url('admin.php?' . http_build_query([
+                            'page'       => 'epic-tracking-campaigns',
+                            'drill'      => 1,
+                            'f_source'   => $camp['utm_source'],
+                            'f_medium'   => $camp['utm_medium'],
+                            'f_campaign' => $camp['utm_campaign'],
+                            'f_term'     => $camp['utm_term'],
+                            'f_content'  => $camp['utm_content'],
+                            'date_from'  => $dateFrom,
+                            'date_to'    => $dateTo,
+                        ]));
+                    ?>
+                        <tr>
+                            <?php foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as $campKey) : ?>
+                                <td><a href="<?php echo esc_url($campDrillUrl); ?>"><?php echo esc_html($camp[$campKey] !== '' ? $camp[$campKey] : '—'); ?></a></td>
+                            <?php endforeach; ?>
+                            <td class="epictr-col-num"><?php echo esc_html(number_format_i18n($camp['landed'])); ?></td>
+                            <td class="epictr-col-num"><?php echo esc_html(number_format_i18n($camp['later'])); ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                </tbody>
+            </table>
+        <?php endif; ?>
+    </div>
+
     <div class="epictr-breakdown-grid">
         <div class="epictr-section">
             <h2 class="epictr-section-title"><span class="dashicons dashicons-smartphone"></span> <?php echo esc_html__('Devices', 'epic-tracking'); ?></h2>

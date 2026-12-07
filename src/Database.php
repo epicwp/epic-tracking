@@ -342,6 +342,137 @@ class Database
         // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
     }
 
+    /**
+     * Build a prepared WHERE fragment matching a session's five UTM values exactly.
+     *
+     * @param array<string,string> $utm Keyed by Session::UTM_KEYS; missing keys match ''.
+     * @return string Fragment starting with " AND ", values already prepared.
+     */
+    private static function utmWhere(array $utm): string
+    {
+        global $wpdb;
+        $sql = '';
+        foreach (Session::UTM_KEYS as $key) {
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- $key comes from a constant whitelist.
+            $sql .= $wpdb->prepare(" AND s.{$key} = %s", (string) ($utm[$key] ?? ''));
+        }
+        return $sql;
+    }
+
+    public static function getCampaignStatsCount(string $dateFrom, string $dateTo): int
+    {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        return (int) $wpdb->get_var(
+            $wpdb->prepare(
+                "SELECT COUNT(*) FROM (
+                    SELECT 1
+                    FROM {$wpdb->prefix}epictr_sessions s
+                    WHERE s.started_at >= %s AND s.started_at < %s
+                          AND CONCAT(s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content) != ''
+                    GROUP BY s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content
+                 ) g",
+                $dateFrom, $dateTo
+            )
+        );
+    }
+
+    public static function getCampaignStats(string $dateFrom, string $dateTo, int $perPage = 25, int $page = 1, string $orderBy = 'sessions', string $order = 'DESC'): array
+    {
+        global $wpdb;
+        $allowed = ['sessions', 'visitors', 'pageviews', 'utm_source', 'utm_campaign'];
+        if (!in_array($orderBy, $allowed, true)) {
+            $orderBy = 'sessions';
+        }
+        $order = strtoupper($order) === 'ASC' ? 'ASC' : 'DESC';
+        $offset = (max(1, $page) - 1) * $perPage;
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter -- $orderBy and $order are whitelisted above.
+        return $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content,
+                        COUNT(DISTINCT s.session_id) as sessions,
+                        COUNT(DISTINCT s.visitor_id) as visitors,
+                        COUNT(v.id) as pageviews
+                 FROM {$wpdb->prefix}epictr_sessions s
+                 LEFT JOIN {$wpdb->prefix}epictr_visits v ON v.session_id = s.session_id
+                 WHERE s.started_at >= %s AND s.started_at < %s
+                       AND CONCAT(s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content) != ''
+                 GROUP BY s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content
+                 ORDER BY {$orderBy} {$order}, s.utm_source ASC, s.utm_campaign ASC
+                 LIMIT %d OFFSET %d",
+                $dateFrom, $dateTo, $perPage, $offset
+            ),
+            ARRAY_A
+        );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter
+    }
+
+    public static function getCampaignLandingPages(array $utm, string $dateFrom, string $dateTo): array
+    {
+        global $wpdb;
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- UTM fragment is prepared in utmWhere().
+        return $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT s.landing_page as page_url, COUNT(*) as sessions
+                 FROM {$wpdb->prefix}epictr_sessions s
+                 WHERE s.started_at >= %s AND s.started_at < %s",
+                $dateFrom, $dateTo
+            ) . self::utmWhere($utm) . " GROUP BY s.landing_page ORDER BY sessions DESC, page_url ASC",
+            ARRAY_A
+        );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+    }
+
+    public static function getCampaignPages(array $utm, string $dateFrom, string $dateTo): array
+    {
+        global $wpdb;
+        // phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- UTM fragment is prepared in utmWhere().
+        return $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT v.page_url, COUNT(DISTINCT s.session_id) as sessions, COUNT(v.id) as pageviews
+                 FROM {$wpdb->prefix}epictr_sessions s
+                 INNER JOIN {$wpdb->prefix}epictr_visits v ON v.session_id = s.session_id
+                 WHERE s.started_at >= %s AND s.started_at < %s",
+                $dateFrom, $dateTo
+            ) . self::utmWhere($utm) . " GROUP BY v.page_url ORDER BY sessions DESC, pageviews DESC, page_url ASC",
+            ARRAY_A
+        );
+        // phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+    }
+
+    public static function getFirstSessionDate(): ?string
+    {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $min = $wpdb->get_var("SELECT MIN(started_at) FROM {$wpdb->prefix}epictr_sessions");
+        return $min ? substr((string) $min, 0, 10) : null;
+    }
+
+    public static function getPageCampaigns(string $pageUrl, string $dateFrom, string $dateTo, int $limit = 10): array
+    {
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        return $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT t.utm_source, t.utm_medium, t.utm_campaign, t.utm_term, t.utm_content,
+                        SUM(t.landed) as landed, SUM(1 - t.landed) as later
+                 FROM (
+                    SELECT s.session_id, s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content,
+                           (s.landing_page = %s) as landed
+                    FROM {$wpdb->prefix}epictr_sessions s
+                    WHERE s.started_at >= %s AND s.started_at < %s
+                          AND CONCAT(s.utm_source, s.utm_medium, s.utm_campaign, s.utm_term, s.utm_content) != ''
+                          AND EXISTS (SELECT 1 FROM {$wpdb->prefix}epictr_visits v WHERE v.session_id = s.session_id AND v.page_url = %s)
+                 ) t
+                 GROUP BY t.utm_source, t.utm_medium, t.utm_campaign, t.utm_term, t.utm_content
+                 ORDER BY (SUM(t.landed) + SUM(1 - t.landed)) DESC, t.utm_source ASC, t.utm_campaign ASC
+                 LIMIT %d",
+                $pageUrl, $dateFrom, $dateTo, $pageUrl, $limit
+            ),
+            ARRAY_A
+        );
+    }
+
     public static function getEventSummary(string $dateFrom, string $dateTo): array
     {
         global $wpdb;

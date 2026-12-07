@@ -216,7 +216,7 @@ class Database
         return (bool) $wpdb->delete("{$wpdb->prefix}epictr_events", ['id' => $id]);
     }
 
-    public static function logVisit(string $visitorId, string $pageUrl, string $referrer, string $userAgent, string $deviceType = '', string $browser = '', string $os = '', string $country = '', string $countryCode = ''): void
+    public static function logVisit(string $visitorId, string $pageUrl, string $referrer, string $userAgent, string $deviceType = '', string $browser = '', string $os = '', string $country = '', string $countryCode = '', string $sessionId = ''): void
     {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -230,10 +230,11 @@ class Database
             'os'           => $os,
             'country'      => $country,
             'country_code' => $countryCode,
+            'session_id'   => $sessionId,
         ]);
     }
 
-    public static function logEvent(int $eventId, string $visitorId, string $pageUrl): void
+    public static function logEvent(int $eventId, string $visitorId, string $pageUrl, string $sessionId = ''): void
     {
         global $wpdb;
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -241,7 +242,46 @@ class Database
             'event_id'   => $eventId,
             'visitor_id' => $visitorId,
             'page_url'   => $pageUrl,
+            'session_id' => $sessionId,
         ]);
+    }
+
+    public static function upsertSession(string $sessionId, string $visitorId, string $landingPage, string $referrer, array $utm, string $deviceType, string $browser, string $os, string $country, string $countryCode): void
+    {
+        if ($sessionId === '') {
+            return;
+        }
+        global $wpdb;
+        $now = gmdate('Y-m-d H:i:s');
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->query(
+            $wpdb->prepare(
+                "INSERT INTO {$wpdb->prefix}epictr_sessions
+                    (session_id, visitor_id, landing_page, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
+                     device_type, browser, os, country, country_code, pageviews, started_at, last_activity_at)
+                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s)
+                 ON DUPLICATE KEY UPDATE pageviews = pageviews + 1, last_activity_at = %s",
+                $sessionId, $visitorId, $landingPage, $referrer,
+                $utm['utm_source'] ?? '', $utm['utm_medium'] ?? '', $utm['utm_campaign'] ?? '', $utm['utm_term'] ?? '', $utm['utm_content'] ?? '',
+                $deviceType, $browser, $os, $country, $countryCode,
+                $now, $now, $now
+            )
+        );
+    }
+
+    public static function touchSession(string $sessionId): void
+    {
+        if ($sessionId === '') {
+            return;
+        }
+        global $wpdb;
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $wpdb->query(
+            $wpdb->prepare(
+                "UPDATE {$wpdb->prefix}epictr_sessions SET last_activity_at = %s WHERE session_id = %s",
+                gmdate('Y-m-d H:i:s'), $sessionId
+            )
+        );
     }
 
     public static function getVisitSummary(string $dateFrom, string $dateTo): array

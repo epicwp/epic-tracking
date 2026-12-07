@@ -35,6 +35,15 @@ class Admin
 
         add_submenu_page(
             'epic-tracking',
+            __('Campaigns', 'epic-tracking'),
+            __('Campaigns', 'epic-tracking'),
+            'manage_options',
+            'epic-tracking-campaigns',
+            [self::class, 'renderCampaigns']
+        );
+
+        add_submenu_page(
+            'epic-tracking',
             __('Settings', 'epic-tracking'),
             __('Settings', 'epic-tracking'),
             'manage_options',
@@ -217,6 +226,77 @@ class Admin
         $totalPages      = (int) ceil(Database::getVisitStatsCount($sqlFrom, $sqlTo) / self::PER_PAGE_FULL);
 
         include EPICTR_PLUGIN_DIR . 'templates/admin-all-visits.php';
+    }
+    // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+    // phpcs:disable WordPress.Security.NonceVerification.Recommended -- admin page render, no form processing
+    public static function renderCampaigns(): void
+    {
+        wp_enqueue_style('epictr-admin', EPICTR_PLUGIN_URL . 'assets/css/admin.css', [], EPICTR_VERSION);
+        wp_enqueue_script('epictr-admin', EPICTR_PLUGIN_URL . 'assets/js/admin.js', [], EPICTR_VERSION, true);
+
+        $range    = self::parseDateRange();
+        $dateFrom = $range['dateFrom'];
+        $dateTo   = $range['dateTo'];
+        $sqlFrom  = $range['sqlFrom'];
+        $sqlTo    = $range['sqlTo'];
+
+        $firstSessionDate = Database::getFirstSessionDate();
+
+        $isDrill = !empty($_GET['drill']);
+        $utm     = [];
+        if ($isDrill) {
+            $argMap = [
+                'f_source'   => 'utm_source',
+                'f_medium'   => 'utm_medium',
+                'f_campaign' => 'utm_campaign',
+                'f_term'     => 'utm_term',
+                'f_content'  => 'utm_content',
+            ];
+            foreach ($argMap as $arg => $key) {
+                $utm[$key] = sanitize_text_field(wp_unslash($_GET[$arg] ?? ''));
+            }
+        }
+
+        if ($isDrill) {
+            $landingPages = Database::getCampaignLandingPages($utm, $sqlFrom, $sqlTo);
+            $pages        = Database::getCampaignPages($utm, $sqlFrom, $sqlTo);
+        } else {
+            $currentPage = max(1, absint($_GET['paged'] ?? 1));
+            $sortBy      = sanitize_text_field(wp_unslash($_GET['csort'] ?? 'sessions'));
+            $sortOrder   = sanitize_text_field(wp_unslash($_GET['corder'] ?? 'DESC'));
+
+            $campaignStats = Database::getCampaignStats($sqlFrom, $sqlTo, self::PER_PAGE_FULL, $currentPage, $sortBy, $sortOrder);
+            $totalPages    = (int) ceil(Database::getCampaignStatsCount($sqlFrom, $sqlTo) / self::PER_PAGE_FULL);
+        }
+
+        include EPICTR_PLUGIN_DIR . 'templates/admin-campaigns.php';
+    }
+    // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+    /**
+     * @return array{dateFrom: string, dateTo: string, sqlFrom: string, sqlTo: string}
+     */
+    // phpcs:disable WordPress.Security.NonceVerification.Recommended -- admin page render, no form processing
+    private static function parseDateRange(): array
+    {
+        $today    = gmdate('Y-m-d');
+        $dateFrom = sanitize_text_field(wp_unslash($_GET['date_from'] ?? gmdate('Y-m-d', strtotime('-6 days'))));
+        $dateTo   = sanitize_text_field(wp_unslash($_GET['date_to'] ?? $today));
+
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom)) {
+            $dateFrom = gmdate('Y-m-d', strtotime('-6 days'));
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo)) {
+            $dateTo = $today;
+        }
+
+        return [
+            'dateFrom' => $dateFrom,
+            'dateTo'   => $dateTo,
+            'sqlFrom'  => $dateFrom . ' 00:00:00',
+            'sqlTo'    => gmdate('Y-m-d', strtotime($dateTo . ' +1 day')) . ' 00:00:00',
+        ];
     }
     // phpcs:enable WordPress.Security.NonceVerification.Recommended
 

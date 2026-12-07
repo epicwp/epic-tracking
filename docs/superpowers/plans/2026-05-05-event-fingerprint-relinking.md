@@ -51,7 +51,7 @@ const DB_VERSION = '1.3.0';
 to:
 
 ```php
-const DB_VERSION = '1.4.0';
+const DB_VERSION = '1.6.0';
 ```
 
 - [ ] **Step 2: Add `fingerprint` column to the events table CREATE TABLE statement**
@@ -88,7 +88,7 @@ Expected: a row showing `fingerprint  longtext  YES  NULL`. Also:
 wp option get epictr_db_version
 ```
 
-Expected: `1.4.0`.
+Expected: `1.6.0`.
 
 - [ ] **Step 4: Commit**
 

@@ -48,4 +48,15 @@ foreach ( array( 'visitor_id', 'started_at', 'utm_source', 'utm_campaign' ) as $
 	);
 }
 
+// Migration lock: a fresh lock blocks migrating, a stale one is overridden.
+update_option( 'epictr_db_version', '1.0.0' );
+update_option( 'epictr_db_upgrading', time(), false );
+\EpicTracking\Database::maybeUpgrade();
+epictr_assert( get_option( 'epictr_db_version' ) === '1.0.0', 'fresh lock blocks migration' );
+
+update_option( 'epictr_db_upgrading', time() - 700, false );
+\EpicTracking\Database::maybeUpgrade();
+epictr_assert( get_option( 'epictr_db_version' ) === \EpicTracking\Database::DB_VERSION, 'stale lock is overridden and migration runs' );
+epictr_assert( get_option( 'epictr_db_upgrading', false ) === false, 'lock removed after migration' );
+
 WP_CLI::success( 'schema-check passed' );

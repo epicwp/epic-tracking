@@ -8,8 +8,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Database
 {
+    // Must only ever increase: maybeUpgrade() compares with version_compare '<'.
     const DB_VERSION = '1.5.0';
     const DB_VERSION_OPTION = 'epictr_db_version';
+    const LOCK_OPTION = 'epictr_db_upgrading';
+    const LOCK_TTL = 600;
 
     public static function init(): void
     {
@@ -26,10 +29,26 @@ class Database
     public static function maybeUpgrade(): void
     {
         $installed = get_option(self::DB_VERSION_OPTION, '0');
-        if (version_compare($installed, self::DB_VERSION, '<')) {
+        if (!version_compare($installed, self::DB_VERSION, '<')) {
+            return;
+        }
+
+        // Lock so concurrent requests don't run the migration at the same time.
+        if (!add_option(self::LOCK_OPTION, time(), '', 'no')) {
+            $lockedAt = (int) get_option(self::LOCK_OPTION, 0);
+            if (time() - $lockedAt < self::LOCK_TTL) {
+                return;
+            }
+            // Stale lock from a crashed migration: take it over.
+            update_option(self::LOCK_OPTION, time(), false);
+        }
+
+        try {
             self::migrateOldTables();
             self::createTables();
             update_option(self::DB_VERSION_OPTION, self::DB_VERSION);
+        } finally {
+            delete_option(self::LOCK_OPTION);
         }
     }
 
@@ -252,19 +271,17 @@ class Database
             return;
         }
         global $wpdb;
-        $now = gmdate('Y-m-d H:i:s');
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->query(
             $wpdb->prepare(
                 "INSERT INTO {$wpdb->prefix}epictr_sessions
                     (session_id, visitor_id, landing_page, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content,
                      device_type, browser, os, country, country_code, pageviews, started_at, last_activity_at)
-                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s)
-                 ON DUPLICATE KEY UPDATE pageviews = pageviews + 1, last_activity_at = %s",
+                 VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, NOW(), NOW())
+                 ON DUPLICATE KEY UPDATE pageviews = pageviews + 1, last_activity_at = NOW()",
                 $sessionId, $visitorId, $landingPage, $referrer,
                 $utm['utm_source'] ?? '', $utm['utm_medium'] ?? '', $utm['utm_campaign'] ?? '', $utm['utm_term'] ?? '', $utm['utm_content'] ?? '',
                 $deviceType, $browser, $os, $country, $countryCode,
-                $now, $now, $now
             )
         );
     }
@@ -278,8 +295,8 @@ class Database
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $wpdb->query(
             $wpdb->prepare(
-                "UPDATE {$wpdb->prefix}epictr_sessions SET last_activity_at = %s WHERE session_id = %s",
-                gmdate('Y-m-d H:i:s'), $sessionId
+                "UPDATE {$wpdb->prefix}epictr_sessions SET last_activity_at = NOW() WHERE session_id = %s",
+                $sessionId
             )
         );
     }

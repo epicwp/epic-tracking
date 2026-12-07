@@ -42,7 +42,8 @@ $utmB = array( 'utm_source' => 'google', 'utm_medium' => 'cpc', 'utm_campaign' =
 Database::upsertSession( $sid, 'epictr-test-1', '/landing/', 'https://youtube.com/', $utmA, 'desktop', 'Chrome', 'macOS', 'Netherlands', 'NL' );
 $first = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$tables[0]} WHERE session_id = %s", $sid ), ARRAY_A );
 epictr_assert( $first && $first['started_at'] === $first['last_activity_at'], 'started_at equals last_activity_at on insert' );
-epictr_assert( abs( strtotime( $first['started_at'] . ' UTC' ) - time() ) < 120, 'started_at is current UTC' );
+$dbNow = $wpdb->get_var( 'SELECT NOW()' );
+epictr_assert( abs( strtotime( $first['started_at'] ) - strtotime( $dbNow ) ) < 120, 'started_at uses the DB clock (NOW())' );
 
 Database::upsertSession( $sid, 'epictr-test-1', '/second/', '', $utmB, 'desktop', 'Chrome', 'macOS', 'Netherlands', 'NL' );
 

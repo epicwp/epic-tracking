@@ -83,7 +83,7 @@ All tracking data is stored in your WordPress database. The only external reques
 
 = Is this plugin GDPR compliant? =
 
-Epic Tracking stores no personal data and keeps all tracking data on your own server. The two cookies it uses (`epictr_visitor_id` and `epictr_session`) contain random identifiers, timing and campaign tags, but no personal information. Data is not shared with third parties, except the optional IP geolocation lookup described below. This plugin does not make legal compliance claims for your site; check your own obligations with your legal advisor.
+Epic Tracking stores no personal data and keeps all tracking data on your own server. The two cookies it uses (`epictr_visitor_id` and `epictr_session`) contain random identifiers, timing and campaign tags, but no personal information. Data is not shared with third parties, except the optional IP geolocation lookup described above. This plugin does not make legal compliance claims for your site; check your own obligations with your legal advisor.
 
 = Will this slow down my site? =
 

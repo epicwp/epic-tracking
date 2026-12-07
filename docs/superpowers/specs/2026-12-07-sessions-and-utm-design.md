@@ -41,7 +41,7 @@ Otherwise the pageview joins the current session and refreshes its last-activity
 
 - Session metrics in the UI (bounce rate, pages/session, duration). The data model supports them; the screens come later.
 - Campaign → event-click attribution in the UI. `session_id` is stored on `epictr_event_log` so this becomes a query, not a migration, later.
-- Backfilling sessions for historical visits. Old rows keep `session_id = ''` and simply don't appear in campaign reports; all existing reports keep working unchanged.
+- Backfilling sessions for historical visits. Old rows keep `session_id = ''` and simply don't appear in campaign reports; all existing reports keep working unchanged. Historical UTMs were never stored and cannot be recovered. Reconstructing sessions (without UTMs) from `visitor_id` + `created_at` with the 30-minute rule remains possible later, and becomes worthwhile once session metrics appear in the UI. The Campaigns screen shows a notice when the selected range starts before the first session ("Campaign data is available from <date>.").
 - Other click IDs (`gclid`, `fbclid`) or custom campaign params.
 - Cross-device / cross-domain sessions.
 

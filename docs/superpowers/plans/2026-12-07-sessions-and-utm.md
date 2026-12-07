@@ -263,6 +263,7 @@ git commit -m "feat(sessions): determine sessions client-side and send UTM data"
   - `getCampaignStatsCount(string $dateFrom, string $dateTo): int`: number of groups.
   - `getCampaignLandingPages(array $utm, string $dateFrom, string $dateTo): array`: rows `{page_url, sessions}` ordered by `sessions` DESC (from `s.landing_page`).
   - `getCampaignPages(array $utm, string $dateFrom, string $dateTo): array`: rows `{page_url, sessions, pageviews}` over all visits of the matching sessions, ordered by `sessions` DESC.
+  - `getFirstSessionDate(): ?string`: `MIN(started_at)` from `epictr_sessions` as `'Y-m-d'`, or `null` when the table is empty.
   - `getPageCampaigns(string $pageUrl, string $dateFrom, string $dateTo, int $limit = 10): array`: rows `{utm_source, utm_medium, utm_campaign, utm_term, utm_content, landed, later}` for UTM sessions that have a visit on `$pageUrl`; `landed` = sessions whose `landing_page = $pageUrl`, `later` = the others; ordered by `landed + later` DESC.
 
 - [ ] **Step 1: Write `dev/tests/campaign-query-check.php`**
@@ -282,6 +283,7 @@ Assert:
 - `getCampaignPages(video-x)` → `/a/` sessions 2 pageviews 2; `/pricing/` sessions 2 pageviews 2; `/b/` sessions 1
 - `getPageCampaigns('/pricing/')` → video-x: `landed=0, later=2`; video-y: `landed=1, later=0`
 - `getCampaignStats` with `$orderBy = 'sessions; DROP'` falls back to `sessions` without error
+- `getFirstSessionDate()` returns a `'Y-m-d'` string ≤ `'2001-01-01'` while the fixture exists
 
 - [ ] **Step 2: Run, expect FAIL** (undefined method).
 
@@ -308,16 +310,18 @@ git commit -m "feat(campaigns): add campaign report queries"
 - Modify: `assets/css/admin.css` (only if existing classes don't cover it)
 
 **Interfaces:**
-- Consumes: `getCampaignStats`, `getCampaignStatsCount`, `getCampaignLandingPages`, `getCampaignPages` (Task 5).
+- Consumes: `getCampaignStats`, `getCampaignStatsCount`, `getCampaignLandingPages`, `getCampaignPages`, `getFirstSessionDate` (Task 5).
 - Produces: admin page slug `epic-tracking-campaigns`, visible submenu "Campaigns" (between the dashboard and Settings). Query args: `date_from`, `date_to`, `paged`, `csort`, `corder`; drill-down when `drill=1` with `f_source`, `f_medium`, `f_campaign`, `f_term`, `f_content` (prefixed so they don't collide with real `utm_*` params).
 
 - [ ] **Step 1: Implement `Admin::renderCampaigns(): void`**: same date-range parsing as `renderAllVisits()` (extract a private `parseDateRange(): array{dateFrom, dateTo, sqlFrom, sqlTo}` helper and use it in the new method only; don't refactor existing methods in this task). Uses `PER_PAGE_FULL`. In drill-down mode it loads landing pages and all pages for the `f_*` combination instead of the stats table.
 
 - [ ] **Step 2: Build `templates/admin-campaigns.php`** reusing the markup/classes of `templates/admin-all-visits.php` (date picker, `epictr-table`, sortable headers, pagination, `epictr-empty-state`). Columns: Source, Medium, Campaign, Content, Term, Sessions, Visitors, Pageviews; empty values shown as `—`. Each row links to its drill-down. Drill-down shows the combination as a heading, a back link, and two tables: "Landing pages" (Page, Sessions) and "Pages visited" (Page, Sessions, Pageviews); page cells link to the existing page-detail screen (`page=epic-tracking-page-detail&page_url=…` with the same date range). Every echoed value escaped.
 
+   **Pre-session data notice:** when `getFirstSessionDate()` is `null`, or `$dateFrom` is earlier than it, show an info notice above the table: "Campaign data is available from %s." (date formatted with `date_i18n(get_option('date_format'), …)`), or "No campaign data has been collected yet." when `null`. Translatable via `epic-tracking` text domain.
+
 - [ ] **Step 3: Verify in the browser**
 
-Seed or reuse data from Task 4's browser check. Open Tracking → Campaigns: the video-x/video-y rows appear with correct counts; sorting by each sortable column works; clicking a row shows its landing pages and pages visited; links to page detail work. Inject a visit with `utm_content=<script>alert(1)</script>` via curl: it renders as text, no alert (don't click anything that could open a dialog; inspect the DOM).
+Seed or reuse data from Task 4's browser check. Open Tracking → Campaigns: the video-x/video-y rows appear with correct counts; sorting by each sortable column works; clicking a row shows its landing pages and pages visited; links to page detail work. Pick a date range starting before the first session: the availability notice shows. Inject a visit with `utm_content=<script>alert(1)</script>` via curl: it renders as text, no alert (don't click anything that could open a dialog; inspect the DOM).
 
 - [ ] **Step 4: Commit**
 

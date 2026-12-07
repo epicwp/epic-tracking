@@ -78,7 +78,24 @@ class Tracker
         $parsed = UserAgentParser::parse($userAgent);
         $ip  = sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'] ?? ''));
         $geo = GeoIP::lookup($ip);
-        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code']);
+        $sessionId = Session::sanitizeId(sanitize_text_field(wp_unslash($_POST['session_id'] ?? '')));
+        $utm = [];
+        foreach (Session::UTM_KEYS as $key) {
+            $utm[$key] = Session::sanitizeUtm(wp_unslash($_POST[$key] ?? ''));
+        }
+        Database::upsertSession(
+            $sessionId,
+            $visitorId,
+            mb_substr($pageUrl, 0, 500),
+            mb_substr($referrer, 0, 500),
+            $utm,
+            $parsed['device_type'],
+            $parsed['browser'],
+            $parsed['os'],
+            $geo['country'],
+            $geo['country_code']
+        );
+        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code'], $sessionId);
         wp_send_json_success();
     }
 
@@ -100,7 +117,9 @@ class Tracker
             return;
         }
 
-        Database::logEvent($eventId, $visitorId, $pageUrl);
+        $sessionId = Session::sanitizeId(sanitize_text_field(wp_unslash($_POST['session_id'] ?? '')));
+        Database::logEvent($eventId, $visitorId, $pageUrl, $sessionId);
+        Database::touchSession($sessionId);
         wp_send_json_success();
     }
 

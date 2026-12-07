@@ -14,6 +14,7 @@ global $wpdb;
 $events_table    = $wpdb->prefix . 'epictr_events';
 $visits_table    = $wpdb->prefix . 'epictr_visits';
 $event_log_table = $wpdb->prefix . 'epictr_event_log';
+$sessions_table  = $wpdb->prefix . 'epictr_sessions';
 
 // Check tables exist.
 if ( ! $wpdb->get_var( "SHOW TABLES LIKE '{$events_table}'" ) ) {
@@ -160,11 +161,44 @@ function epictr_weighted_random( $items ) {
 	return array_key_first( $items );
 }
 
+// ─── Campaigns (UTM) ─────────────────────────────────────────────────
+
+// Roughly 30% of sessions carry UTM parameters. Format: source|medium|campaign|term|content => weight.
+$utm_month = strtolower( gmdate( 'F-Y' ) );
+$utm_sets  = array(
+	'youtube|video|product-demo||video-a'          => 14,
+	'youtube|video|product-demo||video-b'          => 9,
+	'youtube|video|product-demo||video-c'          => 5,
+	'newsletter|email|' . $utm_month . '||'        => 22,
+	'facebook|social|spring-promo||carousel-ad'    => 10,
+	'facebook|social|spring-promo||video-ad'       => 6,
+	'google|cpc|brand-search|epic tracking|'       => 12,
+	'twitter|social|launch-week||'                 => 8,
+	'github|referral|readme||'                     => 4,
+);
+
+// Referrer matching a UTM source (empty for e-mail).
+$utm_referrers = array(
+	'youtube'    => 'https://www.youtube.com',
+	'newsletter' => '',
+	'facebook'   => 'https://www.facebook.com',
+	'google'     => 'https://www.google.com',
+	'twitter'    => 'https://twitter.com',
+	'github'     => 'https://github.com',
+);
+
+$pageview_counts = array(
+	1 => 45,
+	2 => 25,
+	3 => 18,
+	4 => 12,
+);
+
 // ─── Visits ───────────────────────────────────────────────────────────
 
-$total_visits    = wp_rand( 800, 1200 );
-$base_per_day    = $total_visits / 30;
-$visit_rows      = array();
+$total_visits = wp_rand( 800, 1200 );
+$base_per_day = $total_visits / 30;
+$raw_visits   = array();
 
 for ( $day = 29; $day >= 0; $day-- ) {
 	$date = gmdate( 'Y-m-d', strtotime( "-{$day} days" ) );
@@ -176,50 +210,173 @@ for ( $day = 29; $day >= 0; $day-- ) {
 	// Slight upward trend: newer days get slightly more visits.
 	$trend = 1 + ( ( 29 - $day ) * 0.01 );
 
-	$day_visits = max( 5, (int) round( $base_per_day * $multiplier * $trend ) );
+	$remaining = max( 5, (int) round( $base_per_day * $multiplier * $trend ) );
 
-	for ( $v = 0; $v < $day_visits; $v++ ) {
-		$hour   = wp_rand( 6, 23 );
-		$minute = wp_rand( 0, 59 );
-		$second = wp_rand( 0, 59 );
+	// Generate the day's visits as browsing sessions of 1-4 pageviews.
+	while ( $remaining > 0 ) {
+		$pv = min( $remaining, epictr_weighted_random( $pageview_counts ) );
+		$remaining -= $pv;
 
-		$timestamp = sprintf( '%s %02d:%02d:%02d', $date, $hour, $minute, $second );
+		$ts = strtotime( sprintf( '%s %02d:%02d:%02d', $date, wp_rand( 6, 23 ), wp_rand( 0, 59 ), wp_rand( 0, 59 ) ) );
 
-		$page     = epictr_weighted_random( $pages );
-		$referrer = epictr_weighted_random( $referrers );
-		$device   = epictr_weighted_random( $devices );
-		$browser  = epictr_weighted_random( $browsers );
-		$os       = epictr_weighted_random( $os_list );
-		$country  = epictr_weighted_random( $countries );
-		$code     = $country_codes[ $country ];
-		$visitor  = $visitor_ids[ wp_rand( 0, count( $visitor_ids ) - 1 ) ];
+		$utm = array_fill_keys( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content' ), '' );
+		if ( wp_rand( 1, 100 ) <= 30 ) {
+			$parts = explode( '|', epictr_weighted_random( $utm_sets ) );
+			$utm   = array(
+				'utm_source'   => $parts[0],
+				'utm_medium'   => $parts[1],
+				'utm_campaign' => $parts[2],
+				'utm_term'     => $parts[3],
+				'utm_content'  => $parts[4],
+			);
+			$referrer = $utm_referrers[ $parts[0] ];
+		} else {
+			$referrer = epictr_weighted_random( $referrers );
+		}
 
-		$visit_rows[] = array(
-			'visitor_id'   => $visitor,
-			'page_url'     => $page,
-			'referrer'     => $referrer,
-			'user_agent'   => '',
-			'device_type'  => $device,
-			'browser'      => $browser,
-			'os'           => $os,
-			'country'      => $country,
-			'country_code' => $code,
-			'created_at'   => $timestamp,
+		$country = epictr_weighted_random( $countries );
+		$attrs   = array_merge(
+			$utm,
+			array(
+				'referrer'     => $referrer,
+				'device_type'  => epictr_weighted_random( $devices ),
+				'browser'      => epictr_weighted_random( $browsers ),
+				'os'           => epictr_weighted_random( $os_list ),
+				'country'      => $country,
+				'country_code' => $country_codes[ $country ],
+			)
 		);
+
+		$visitor = $visitor_ids[ wp_rand( 0, count( $visitor_ids ) - 1 ) ];
+
+		for ( $i = 0; $i < $pv; $i++ ) {
+			$raw_visits[] = array(
+				'visitor_id' => $visitor,
+				'page_url'   => epictr_weighted_random( $pages ),
+				'ts'         => $ts,
+				'attrs'      => $attrs,
+			);
+			$ts += wp_rand( 10, 300 );
+		}
 	}
 }
 
-// Batch insert visits.
-$batch_size = 50;
-$chunks     = array_chunk( $visit_rows, $batch_size );
+// Group visits into sessions: same visitor, gaps < 30 minutes share a session.
+usort(
+	$raw_visits,
+	function ( $a, $b ) {
+		return strcmp( $a['visitor_id'], $b['visitor_id'] ) ?: ( $a['ts'] <=> $b['ts'] );
+	}
+);
 
-foreach ( $chunks as $chunk ) {
-	$values      = array();
+$session_timeout = 30 * 60;
+$sessions        = array();
+$visit_rows      = array();
+$current         = null;
+$prev_visitor    = null;
+$prev_ts         = 0;
+
+foreach ( $raw_visits as $raw ) {
+	$new_session = ( $raw['visitor_id'] !== $prev_visitor || ( $raw['ts'] - $prev_ts ) >= $session_timeout );
+
+	if ( $new_session ) {
+		if ( null !== $current ) {
+			$sessions[] = $current;
+		}
+		$current = array_merge(
+			$raw['attrs'],
+			array(
+				'session_id'       => wp_generate_uuid4(),
+				'visitor_id'       => $raw['visitor_id'],
+				'landing_page'     => $raw['page_url'],
+				'pageviews'        => 0,
+				'started_at'       => gmdate( 'Y-m-d H:i:s', $raw['ts'] ),
+				'last_activity_at' => '',
+			)
+		);
+	}
+
+	// Later pageviews of a session carry no external referrer.
+	$visit_rows[] = array(
+		'visitor_id'   => $raw['visitor_id'],
+		'session_id'   => $current['session_id'],
+		'page_url'     => $raw['page_url'],
+		'referrer'     => $new_session ? $current['referrer'] : '',
+		'user_agent'   => '',
+		'device_type'  => $current['device_type'],
+		'browser'      => $current['browser'],
+		'os'           => $current['os'],
+		'country'      => $current['country'],
+		'country_code' => $current['country_code'],
+		'created_at'   => gmdate( 'Y-m-d H:i:s', $raw['ts'] ),
+		'ts'           => $raw['ts'],
+	);
+
+	++$current['pageviews'];
+	$current['last_activity_at'] = gmdate( 'Y-m-d H:i:s', $raw['ts'] );
+	$prev_visitor                = $raw['visitor_id'];
+	$prev_ts                     = $raw['ts'];
+}
+if ( null !== $current ) {
+	$sessions[] = $current;
+}
+unset( $raw_visits );
+
+// Batch insert sessions.
+$batch_size = 50;
+
+foreach ( array_chunk( $sessions, $batch_size ) as $chunk ) {
+	$values       = array();
 	$placeholders = array();
 
 	foreach ( $chunk as $row ) {
-		$placeholders[] = '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)';
+		$placeholders[] = '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %d, %s, %s)';
+		$values[]       = $row['session_id'];
 		$values[]       = $row['visitor_id'];
+		$values[]       = $row['landing_page'];
+		$values[]       = $row['referrer'];
+		$values[]       = $row['utm_source'];
+		$values[]       = $row['utm_medium'];
+		$values[]       = $row['utm_campaign'];
+		$values[]       = $row['utm_term'];
+		$values[]       = $row['utm_content'];
+		$values[]       = $row['device_type'];
+		$values[]       = $row['browser'];
+		$values[]       = $row['os'];
+		$values[]       = $row['country'];
+		$values[]       = $row['country_code'];
+		$values[]       = $row['pageviews'];
+		$values[]       = $row['started_at'];
+		$values[]       = $row['last_activity_at'];
+	}
+
+	$sql = "INSERT INTO {$sessions_table} (session_id, visitor_id, landing_page, referrer, utm_source, utm_medium, utm_campaign, utm_term, utm_content, device_type, browser, os, country, country_code, pageviews, started_at, last_activity_at) VALUES " . implode( ', ', $placeholders );
+
+	$wpdb->query( $wpdb->prepare( $sql, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+}
+
+$utm_session_count = count(
+	array_filter(
+		$sessions,
+		function ( $s ) {
+			return '' !== $s['utm_source'] . $s['utm_medium'] . $s['utm_campaign'] . $s['utm_term'] . $s['utm_content'];
+		}
+	)
+);
+
+WP_CLI::log( sprintf( '  Inserted %d sessions (%d with UTM parameters).', count( $sessions ), $utm_session_count ) );
+
+// Batch insert visits.
+$chunks = array_chunk( $visit_rows, $batch_size );
+
+foreach ( $chunks as $chunk ) {
+	$values       = array();
+	$placeholders = array();
+
+	foreach ( $chunk as $row ) {
+		$placeholders[] = '(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)';
+		$values[]       = $row['visitor_id'];
+		$values[]       = $row['session_id'];
 		$values[]       = $row['page_url'];
 		$values[]       = $row['referrer'];
 		$values[]       = $row['user_agent'];
@@ -231,7 +388,7 @@ foreach ( $chunks as $chunk ) {
 		$values[]       = $row['created_at'];
 	}
 
-	$sql = "INSERT INTO {$visits_table} (visitor_id, page_url, referrer, user_agent, device_type, browser, os, country, country_code, created_at) VALUES " . implode( ', ', $placeholders );
+	$sql = "INSERT INTO {$visits_table} (visitor_id, session_id, page_url, referrer, user_agent, device_type, browser, os, country, country_code, created_at) VALUES " . implode( ', ', $placeholders );
 
 	$wpdb->query( $wpdb->prepare( $sql, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 }
@@ -253,31 +410,31 @@ foreach ( $events as $idx => $event ) {
 $total_triggers = wp_rand( 200, 350 );
 $event_log_rows = array();
 
-// Pages that have events.
-$event_pages        = array_keys( $page_event_map );
-$event_page_weights = array();
-foreach ( $event_pages as $ep ) {
-	$event_page_weights[ $ep ] = isset( $pages[ $ep ] ) ? $pages[ $ep ] : 5;
+// Triggers happen during real visits: pool of visits by event visitors on pages that have events.
+$event_visitor_lookup = array_flip( $event_visitor_ids );
+$trigger_pool         = array();
+foreach ( $visit_rows as $visit ) {
+	if ( isset( $event_visitor_lookup[ $visit['visitor_id'] ] ) && isset( $page_event_map[ $visit['page_url'] ] ) ) {
+		$trigger_pool[] = $visit;
+	}
+}
+
+if ( empty( $trigger_pool ) ) {
+	WP_CLI::warning( '  No eligible visits for event triggers; skipping event log.' );
+	$total_triggers = 0;
 }
 
 for ( $t = 0; $t < $total_triggers; $t++ ) {
-	$day       = wp_rand( 0, 29 );
-	$date      = gmdate( 'Y-m-d', strtotime( "-{$day} days" ) );
-	$hour      = wp_rand( 6, 23 );
-	$minute    = wp_rand( 0, 59 );
-	$second    = wp_rand( 0, 59 );
-	$timestamp = sprintf( '%s %02d:%02d:%02d', $date, $hour, $minute, $second );
-
-	$page      = epictr_weighted_random( $event_page_weights );
-	$ev_ids    = $page_event_map[ $page ];
-	$event_id  = $ev_ids[ wp_rand( 0, count( $ev_ids ) - 1 ) ];
-	$visitor   = $event_visitor_ids[ wp_rand( 0, count( $event_visitor_ids ) - 1 ) ];
+	$visit    = $trigger_pool[ wp_rand( 0, count( $trigger_pool ) - 1 ) ];
+	$ev_ids   = $page_event_map[ $visit['page_url'] ];
+	$event_id = $ev_ids[ wp_rand( 0, count( $ev_ids ) - 1 ) ];
 
 	$event_log_rows[] = array(
 		'event_id'   => $event_id,
-		'visitor_id' => $visitor,
-		'page_url'   => $page,
-		'created_at' => $timestamp,
+		'visitor_id' => $visit['visitor_id'],
+		'session_id' => $visit['session_id'],
+		'page_url'   => $visit['page_url'],
+		'created_at' => gmdate( 'Y-m-d H:i:s', $visit['ts'] + wp_rand( 1, 30 ) ),
 	);
 }
 
@@ -289,14 +446,15 @@ foreach ( $chunks as $chunk ) {
 	$placeholders = array();
 
 	foreach ( $chunk as $row ) {
-		$placeholders[] = '(%d, %s, %s, %s)';
+		$placeholders[] = '(%d, %s, %s, %s, %s)';
 		$values[]       = $row['event_id'];
 		$values[]       = $row['visitor_id'];
+		$values[]       = $row['session_id'];
 		$values[]       = $row['page_url'];
 		$values[]       = $row['created_at'];
 	}
 
-	$sql = "INSERT INTO {$event_log_table} (event_id, visitor_id, page_url, created_at) VALUES " . implode( ', ', $placeholders );
+	$sql = "INSERT INTO {$event_log_table} (event_id, visitor_id, session_id, page_url, created_at) VALUES " . implode( ', ', $placeholders );
 
 	$wpdb->query( $wpdb->prepare( $sql, $values ) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 }

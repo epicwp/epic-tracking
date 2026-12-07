@@ -83,6 +83,7 @@ class Tracker
         foreach (Session::UTM_KEYS as $key) {
             $utm[$key] = Session::sanitizeUtm(self::scalarPost($key));
         }
+        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code'], $sessionId);
         Database::upsertSession(
             $sessionId,
             $visitorId,
@@ -95,7 +96,6 @@ class Tracker
             $geo['country'],
             $geo['country_code']
         );
-        Database::logVisit($visitorId, $pageUrl, $referrer, $userAgent, $parsed['device_type'], $parsed['browser'], $parsed['os'], $geo['country'], $geo['country_code'], $sessionId);
         wp_send_json_success();
     }
 

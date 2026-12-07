@@ -159,6 +159,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                         <th><?php echo esc_html__('Medium', 'epic-tracking'); ?></th>
                         <th><?php echo esc_html__('Campaign', 'epic-tracking'); ?></th>
                         <th><?php echo esc_html__('Content', 'epic-tracking'); ?></th>
+                        <th><?php echo esc_html__('Term', 'epic-tracking'); ?></th>
                         <th class="epictr-col-num"><?php echo esc_html__('Landed here', 'epic-tracking'); ?></th>
                         <th class="epictr-col-num"><?php echo esc_html__('Reached later', 'epic-tracking'); ?></th>
                     </tr>
@@ -178,7 +179,7 @@ if ( ! defined( 'ABSPATH' ) ) {
                         ]));
                     ?>
                         <tr>
-                            <?php foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as $campKey) : ?>
+                            <?php foreach (['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'] as $campKey) : ?>
                                 <td><a href="<?php echo esc_url($campDrillUrl); ?>"><?php echo esc_html($camp[$campKey] !== '' ? $camp[$campKey] : '—'); ?></a></td>
                             <?php endforeach; ?>
                             <td class="epictr-col-num"><?php echo esc_html(number_format_i18n($camp['landed'])); ?></td>

@@ -35,3 +35,5 @@ test('click with empty UTM never splits and respects expiry', () => {
     assert.equal(decideSession({id:'a', t: now - 60e3, u: YT_X}, parseUtm(''), now, newId).isNew, false);
     assert.equal(decideSession({id:'a', t: now - 31*60e3, u: YT_X}, parseUtm(''), now, newId).isNew, true);
 });
+
+test('parseUtm truncates values to 255 chars', () => { assert.equal(parseUtm('?utm_content=' + 'x'.repeat(400)).utm_content.length, 255); });

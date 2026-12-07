@@ -22,7 +22,7 @@
             params = null;
         }
         UTM_KEYS.forEach(function (key) {
-            utm[key] = params ? (params.get(key) || '').trim() : '';
+            utm[key] = params ? (params.get(key) || '').trim().substring(0, 255) : '';
         });
         return utm;
     }

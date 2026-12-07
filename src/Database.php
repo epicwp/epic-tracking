@@ -8,7 +8,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 class Database
 {
-    const DB_VERSION = '1.3.0';
+    const DB_VERSION = '1.5.0';
     const DB_VERSION_OPTION = 'epictr_db_version';
 
     public static function init(): void
@@ -107,9 +107,11 @@ class Database
             os varchar(50) NOT NULL DEFAULT '',
             country varchar(100) NOT NULL DEFAULT '',
             country_code varchar(2) NOT NULL DEFAULT '',
+            session_id varchar(36) NOT NULL DEFAULT '',
             created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY visitor_id (visitor_id),
+            KEY session_id (session_id),
             KEY page_url (page_url(191)),
             KEY created_at (created_at),
             KEY device_type (device_type),
@@ -123,11 +125,40 @@ class Database
             event_id bigint(20) unsigned NOT NULL,
             visitor_id varchar(64) NOT NULL,
             page_url varchar(500) NOT NULL,
+            session_id varchar(36) NOT NULL DEFAULT '',
             created_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (id),
             KEY event_id (event_id),
             KEY visitor_id (visitor_id),
+            KEY session_id (session_id),
             KEY created_at (created_at)
+        ) $charset;
+
+        CREATE TABLE {$wpdb->prefix}epictr_sessions (
+            id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+            session_id varchar(36) NOT NULL,
+            visitor_id varchar(64) NOT NULL,
+            landing_page varchar(500) NOT NULL,
+            referrer varchar(500) DEFAULT '',
+            utm_source varchar(255) NOT NULL DEFAULT '',
+            utm_medium varchar(255) NOT NULL DEFAULT '',
+            utm_campaign varchar(255) NOT NULL DEFAULT '',
+            utm_term varchar(255) NOT NULL DEFAULT '',
+            utm_content varchar(255) NOT NULL DEFAULT '',
+            device_type varchar(20) NOT NULL DEFAULT '',
+            browser varchar(50) NOT NULL DEFAULT '',
+            os varchar(50) NOT NULL DEFAULT '',
+            country varchar(100) NOT NULL DEFAULT '',
+            country_code varchar(2) NOT NULL DEFAULT '',
+            pageviews int(10) unsigned NOT NULL DEFAULT 1,
+            started_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_activity_at datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (id),
+            UNIQUE KEY session_id (session_id),
+            KEY visitor_id (visitor_id),
+            KEY started_at (started_at),
+            KEY utm_source (utm_source(191)),
+            KEY utm_campaign (utm_campaign(191))
         ) $charset;";
 
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';

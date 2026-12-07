@@ -18,6 +18,8 @@ $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}epictr_event_log");
 $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}epictr_events");
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
 $wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}epictr_visits");
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange
+$wpdb->query("DROP TABLE IF EXISTS {$wpdb->prefix}epictr_sessions");
 
 // Remove plugin options.
 delete_option('epictr_settings');

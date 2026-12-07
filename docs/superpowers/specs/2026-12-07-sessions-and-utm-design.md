@@ -95,14 +95,14 @@ Existing columns on `epictr_visits` (referrer, device, country …) stay as they
 
 - Session state is kept in a second first-party cookie `epictr_session` (path `/`, `SameSite=Lax`, no `expires` → browser-session cookie) containing the session ID, last-activity timestamp and a compact form of the session's UTM values. No personal data. A cookie (not `sessionStorage`) so that sessions survive opening links in new tabs — owner approved adding this second cookie.
 - On page load: parse `window.location.search` for the five `utm_*` params, evaluate the session rules above, create or reuse the session, update last-activity, write the cookie.
-- The visit beacon (`epictr_track_visit`) gains: `session_id`, `is_new_session` (0/1), and — only when new — the five UTM values.
+- The visit beacon (`epictr_track_visit`) gains `session_id` and the session's five UTM values, sent on every pageview (the server only uses them when it inserts the session row, so a lost first beacon still yields an attributed session). No separate `is_new_session` flag: the upsert makes it unnecessary.
 - The event beacon (`epictr_track_event`) gains `session_id` and also refreshes last-activity.
 
 ### Server (`src/Tracker.php`, `src/Database.php`)
 
 - `handleTrackVisit`: after the existing bot filter, upsert the session by `session_id`:
   `INSERT … ON DUPLICATE KEY UPDATE pageviews = pageviews + 1, last_activity_at = NOW()`. Landing page, referrer, UTMs, device and geo are only written on insert. Then insert the visit row with `session_id`.
-  This makes the server tolerant of a lost first beacon or a client that sends `is_new_session=1` twice.
+  This makes the server tolerant of a lost first beacon or two tabs racing to create the same session.
 - `handleTrackEvent`: store `session_id` on the event log row and bump `last_activity_at`.
 - Missing/invalid `session_id` (e.g. an old cached `tracker.js`): accept the hit as today with `session_id = ''`. Validate format as a UUID; otherwise treat as empty.
 
